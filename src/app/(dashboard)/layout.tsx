@@ -21,7 +21,7 @@ export default async function DashboardLayout({
 
   const role = user.role;
 
-  // Admin portal has dedicated vertical sidebar layout as designed
+  // Admin portal with retractable sidebar and top-left burger menu
   if (role === 'ADMIN') {
     return (
       <div className="min-h-screen bg-[#F8F9FD] flex">
