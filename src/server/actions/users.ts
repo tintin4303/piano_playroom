@@ -4,8 +4,9 @@ import { createClient as createAdminSupabase } from '@supabase/supabase-js';
 import { prisma } from '@/lib/prisma';
 import { Role } from '@prisma/client';
 import { getCurrentUser } from './auth';
-import { revalidatePath, unstable_cache } from 'next/cache';
+import { revalidatePath, unstable_cache, updateTag } from 'next/cache';
 import bcrypt from 'bcryptjs';
+import { isValidTeacherColor, pickNextTeacherColor } from '@/lib/teacher-colors';
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,6 +28,7 @@ export interface ProvisionUserInput {
   lineId?: string;
   temporaryPassword?: string;
   role: Role;
+  teacherColor?: string;
   studentDetails?: {
     fullName: string;
     nickname: string;
@@ -108,9 +110,18 @@ export async function provisionAccount(input: ProvisionUserInput) {
       });
 
       if (role === Role.TEACHER) {
+        let resolvedColor = isValidTeacherColor(input.teacherColor)
+          ? input.teacherColor.trim()
+          : null;
+        if (!resolvedColor) {
+          const existingTeachers = await tx.teacher.findMany({ select: { color: true } });
+          resolvedColor = pickNextTeacherColor(existingTeachers.map((t) => t.color));
+        }
+
         await tx.teacher.create({
           data: {
             userId: user.id,
+            color: resolvedColor,
             availability: [],
           },
         });
@@ -133,7 +144,11 @@ export async function provisionAccount(input: ProvisionUserInput) {
     });
 
     // Invalidate users cache instantly
+    updateTag('managed-users');
+    updateTag('schedule');
     revalidatePath('/admin');
+    revalidatePath('/admin/teachers');
+    revalidatePath('/admin/schedule');
     return {
       success: true,
       message: `Successfully provisioned ${role} account for ${fullName} (${email}).`,
@@ -159,11 +174,14 @@ export async function updateUserRole(targetUserId: string, newRole: Role) {
       });
 
       if (newRole === Role.TEACHER) {
+        const existingTeachers = await tx.teacher.findMany({ select: { color: true } });
+        const fallbackColor = pickNextTeacherColor(existingTeachers.map((t) => t.color));
         await tx.teacher.upsert({
           where: { userId: targetUserId },
           update: {},
           create: {
             userId: targetUserId,
+            color: fallbackColor,
             availability: [],
           },
         });
@@ -178,7 +196,11 @@ export async function updateUserRole(targetUserId: string, newRole: Role) {
     }
 
     // Invalidate cache immediately
+    updateTag('managed-users');
+    updateTag('schedule');
     revalidatePath('/admin');
+    revalidatePath('/admin/teachers');
+    revalidatePath('/admin/schedule');
     return { success: true, message: `User role updated to ${newRole}.` };
   } catch (error: any) {
     return { success: false, message: error.message };

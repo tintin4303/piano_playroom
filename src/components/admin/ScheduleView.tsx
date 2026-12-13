@@ -13,7 +13,8 @@ import {
 } from '@/server/actions/schedule';
 import { ChevronLeft, ChevronRight, Plus, X, Calendar as CalendarIcon, List } from 'lucide-react';
 import CustomDropdown from '@/components/shared/CustomDropdown';
-import { getTeacherTheme, TEACHER_THEMES } from '@/lib/teacher-colors';
+import TeacherColorPicker from '@/components/admin/TeacherColorPicker';
+import { getTeacherTheme } from '@/lib/teacher-colors';
 
 interface ScheduleViewProps {
   initialData: {
@@ -56,11 +57,23 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
   // Form Fields
   const [formStudentId, setFormStudentId] = useState(initialData.studentOptions[0]?.id || '');
   const [formTeacherId, setFormTeacherId] = useState(initialData.teacherOptions[0]?.id || '');
+  const [formTeacherColor, setFormTeacherColor] = useState(() => {
+    const firstTeacher = initialData.teacherOptions[0];
+    return getTeacherTheme(firstTeacher?.name || '', firstTeacher?.color).key;
+  });
   const [formDate, setFormDate] = useState(initialData.days[selectedDayIndex]?.dateIso || currentDateStr);
   const [formStartTime, setFormStartTime] = useState('10:00');
   const [formEndTime, setFormEndTime] = useState('11:00');
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringEndDate, setRecurringEndDate] = useState('2026-12-31');
+
+  const selectedFormTeacher = initialData.teacherOptions.find((t) => t.id === formTeacherId);
+
+  function handleFormTeacherChange(teacherId: string) {
+    setFormTeacherId(teacherId);
+    const teacher = initialData.teacherOptions.find((t) => t.id === teacherId);
+    setFormTeacherColor(getTeacherTheme(teacher?.name || '', teacher?.color).key);
+  }
 
   // Filter helper applied across both grid and list views
   function filterSession(s: ScheduleSessionDTO) {
@@ -94,6 +107,11 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
     setFormDate(dateIso);
     setFormStartTime(`${String(hour).padStart(2, '0')}:00`);
     setFormEndTime(`${String(hour + 1).padStart(2, '0')}:00`);
+    const teacher = initialData.teacherOptions.find((t) => t.id === formTeacherId) || initialData.teacherOptions[0];
+    if (teacher) {
+      setFormTeacherId(teacher.id);
+      setFormTeacherColor(getTeacherTheme(teacher.name, teacher.color).key);
+    }
     setIsAddModalOpen(true);
   }
 
@@ -109,6 +127,7 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
     const res = await scheduleLessonSession({
       studentId: formStudentId,
       teacherId: formTeacherId,
+      teacherColor: formTeacherColor,
       dateStr: formDate,
       startTimeStr: formStartTime,
       endTimeStr: formEndTime,
@@ -194,6 +213,11 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
           <button
             onClick={() => {
               setFormDate(initialData.days[selectedDayIndex]?.dateIso || currentDateStr);
+              const teacher = initialData.teacherOptions.find((t) => t.id === formTeacherId) || initialData.teacherOptions[0];
+              if (teacher) {
+                setFormTeacherId(teacher.id);
+                setFormTeacherColor(getTeacherTheme(teacher.name, teacher.color).key);
+              }
               setIsAddModalOpen(true);
             }}
             className="px-5 py-2.5 bg-brand-yellow hover:bg-brand-yellow-hover text-brand-yellow-text text-xs font-bold rounded-full shadow-xs transition flex items-center gap-1.5 cursor-pointer"
@@ -251,7 +275,11 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                 onChange={(val) => setSelectedTeacher(val)}
                 options={[
                   { value: 'ALL', label: 'All Teachers' },
-                  ...initialData.teacherOptions.map((t) => ({ value: t.name, label: t.name })),
+                  ...initialData.teacherOptions.map((t) => ({
+                    value: t.name,
+                    label: t.name,
+                    dotColor: getTeacherTheme(t.name, t.color).dotHex,
+                  })),
                 ]}
               />
             </div>
@@ -276,10 +304,13 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
             Instructors:
           </span>
           {initialData.teacherOptions.map((t) => {
-            const theme = getTeacherTheme(t.name);
+            const theme = getTeacherTheme(t.name, t.color);
             return (
               <div key={t.id} className="flex items-center gap-1.5 font-medium text-brand-text-primary">
-                <span className={`w-2.5 h-2.5 rounded-full ${theme.dot}`} />
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: theme.dotHex }}
+                />
                 <span>{t.name}</span>
               </div>
             );
@@ -352,7 +383,7 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                 const daySessions = day.sessions.filter(filterSession);
 
                 return daySessions.map((session) => {
-                  const theme = getTeacherTheme(session.teacherName);
+                  const theme = getTeacherTheme(session.teacherName, session.teacherColor);
 
                   // Calculate vertical positioning based on hours (09:00 = 0px offset, each hour is 96px)
                   const startHourOffset = session.startHourFraction - 9;
@@ -379,23 +410,35 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                         gridColumnEnd: colStart + 1,
                         top: `${topPx + 2}px`,
                         height: `${heightPx}px`,
+                        backgroundColor: theme.bgHex,
+                        borderColor: theme.borderHex,
+                        borderLeftWidth: '4px',
                       }}
-                      className={`absolute left-1 right-1 z-10 rounded-xl border p-2 transition shadow-xs cursor-pointer hover:shadow-md hover:scale-[1.01] flex flex-col justify-between overflow-hidden ${theme.bg} ${theme.border}`}
+                      className="absolute left-1 right-1 z-10 rounded-xl border p-2 transition shadow-xs cursor-pointer hover:shadow-md hover:brightness-[0.98] flex flex-col justify-between overflow-hidden"
                     >
                       <div>
                         {/* Start and End Time (No Duration display per instructions) */}
-                        <div className={`text-[10px] font-bold tracking-tight leading-none ${theme.text}`}>
+                        <div
+                          className="text-[10px] font-bold tracking-tight leading-none"
+                          style={{ color: theme.textHex }}
+                        >
                           {session.timeRange}
                         </div>
 
                         {/* Student Name */}
-                        <div className="font-extrabold text-xs text-brand-text-primary truncate mt-1">
+                        <div className="font-extrabold text-xs text-[#182848] truncate mt-1">
                           {session.studentName}
                         </div>
 
                         {/* Teacher & Instrument */}
-                        <div className="text-[10px] text-brand-text-muted truncate mt-0.5">
-                          {session.teacherName} • <span className="font-semibold">{session.instrument}</span>
+                        <div className="text-[10px] text-[#334155] truncate mt-0.5 flex items-center gap-1">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: theme.dotHex }}
+                          />
+                          <span className="truncate">
+                            {session.teacherName} • <span className="font-semibold">{session.instrument}</span>
+                          </span>
                         </div>
                       </div>
 
@@ -464,7 +507,7 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                     <th className="w-[10%] py-2.5 px-3 text-right font-normal">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-brand-border/60">
+                <tbody className="divide-y divide-black/[0.06]">
                   {filteredListSessions.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-xs text-brand-text-subtle">
@@ -473,32 +516,42 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                     </tr>
                   ) : (
                     filteredListSessions.map((session) => {
-                      const theme = getTeacherTheme(session.teacherName);
+                      const theme = getTeacherTheme(session.teacherName, session.teacherColor);
                       return (
-                        <tr key={session.id} className="hover:bg-brand-canvas transition-colors">
-                          <td className="w-[20%] py-4 px-3 font-bold text-brand-text-primary truncate">
+                        <tr
+                          key={session.id}
+                          style={{ backgroundColor: theme.bgHex }}
+                          className="transition-all hover:brightness-[0.97]"
+                        >
+                          <td
+                            className="w-[20%] py-4 px-3 font-bold text-[#182848] truncate"
+                            style={{ boxShadow: `inset 4px 0 0 ${theme.borderHex}` }}
+                          >
                             {session.timeRange}
                           </td>
-                          <td className="w-[22%] py-4 px-3 font-bold text-brand-text-primary truncate">
+                          <td className="w-[22%] py-4 px-3 font-bold text-[#182848] truncate">
                             {session.studentName}
                           </td>
                           <td className="w-[20%] py-4 px-3 truncate">
                             <span className="inline-flex items-center gap-1.5">
-                              <span className={`w-2 h-2 rounded-full ${theme.dot}`} />
-                              <span className="text-brand-text-primary font-medium">{session.teacherName}</span>
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: theme.dotHex }}
+                              />
+                              <span className="text-[#182848] font-semibold">{session.teacherName}</span>
                             </span>
                           </td>
-                          <td className="w-[14%] py-4 px-3 text-brand-text-muted truncate">
+                          <td className="w-[14%] py-4 px-3 text-[#334155] truncate">
                             {session.instrument}
                           </td>
-                          <td className="w-[14%] py-4 px-3 text-brand-text-primary font-medium truncate">
+                          <td className="w-[14%] py-4 px-3 text-[#182848] font-medium truncate">
                             {session.status}
                           </td>
                           <td className="w-[10%] py-4 px-3 text-right">
                             <button
                               type="button"
                               onClick={() => setEditingSession(session)}
-                              className="text-brand-text-muted hover:text-brand-primary font-medium text-xs cursor-pointer"
+                              className="text-[#1E293B] hover:text-brand-primary font-semibold text-xs cursor-pointer"
                             >
                               Edit
                             </button>
@@ -535,8 +588,19 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                     <div className="text-sm font-bold text-brand-text-primary mt-1">
                       {filteredListSessions[0].studentName}
                     </div>
-                    <div className="text-xs text-brand-text-muted">
-                      {filteredListSessions[0].teacherName} • {filteredListSessions[0].instrument}
+                    <div className="text-xs text-brand-text-muted flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: getTeacherTheme(
+                            filteredListSessions[0].teacherName,
+                            filteredListSessions[0].teacherColor
+                          ).dotHex,
+                        }}
+                      />
+                      <span>
+                        {filteredListSessions[0].teacherName} • {filteredListSessions[0].instrument}
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -605,13 +669,25 @@ export default function ScheduleView({ initialData, currentDateStr }: ScheduleVi
                 <label className="block text-[10px] uppercase font-bold text-brand-text-muted">Teacher</label>
                 <CustomDropdown
                   value={formTeacherId}
-                  onChange={(val) => setFormTeacherId(val)}
+                  onChange={handleFormTeacherChange}
                   options={initialData.teacherOptions.map((t) => ({
                     value: t.id,
                     label: t.name,
+                    dotColor: getTeacherTheme(t.name, t.color).dotHex,
                   }))}
                 />
               </div>
+
+              {/* Teacher Color Picker */}
+              {formTeacherId && (
+                <TeacherColorPicker
+                  value={formTeacherColor}
+                  onChange={setFormTeacherColor}
+                  teacherName={selectedFormTeacher?.name || 'Teacher'}
+                  label="Teacher Color"
+                  helperText="Applies to this teacher across the schedule and teacher directory."
+                />
+              )}
 
               {/* Date & Start/End Time (No explicit duration needed) */}
               <div className="grid grid-cols-3 gap-2.5 items-end">

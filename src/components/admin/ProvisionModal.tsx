@@ -5,6 +5,7 @@ import { provisionAccount } from '@/server/actions/users';
 import { Role } from '@prisma/client';
 import { UserPlus, X } from 'lucide-react';
 import CustomDropdown from '@/components/shared/CustomDropdown';
+import TeacherColorPicker from '@/components/admin/TeacherColorPicker';
 
 export default function ProvisionModal() {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,6 +19,9 @@ export default function ProvisionModal() {
   const [phone, setPhone] = useState('');
   const [lineId, setLineId] = useState('');
   const [password, setPassword] = useState('Piano123456!');
+
+  // Teacher state
+  const [teacherColor, setTeacherColor] = useState('blue');
 
   // Student states (for Parent role)
   const [studentName, setStudentName] = useState('');
@@ -37,6 +41,7 @@ export default function ProvisionModal() {
       lineId,
       role,
       temporaryPassword: password,
+      teacherColor: role === 'TEACHER' ? teacherColor : undefined,
       studentDetails:
         role === 'PARENT' && studentName
           ? {
@@ -209,6 +214,19 @@ export default function ProvisionModal() {
                   className="w-full px-3 py-2 bg-brand-canvas border border-brand-border rounded-xl text-xs text-brand-text-primary focus:outline-none focus:border-brand-primary"
                 />
               </div>
+
+              {/* Teacher Color Section */}
+              {role === 'TEACHER' && (
+                <div className="pt-2 border-t border-brand-border">
+                  <TeacherColorPicker
+                    value={teacherColor}
+                    onChange={setTeacherColor}
+                    teacherName={fullName || 'New Teacher'}
+                    label="Teacher Schedule Color"
+                    helperText="Used to distinguish this teacher on the studio schedule and directory."
+                  />
+                </div>
+              )}
 
               {/* Child / Student Registration Section for Parents */}
               {role === 'PARENT' && (

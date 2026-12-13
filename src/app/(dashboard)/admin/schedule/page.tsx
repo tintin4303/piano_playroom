@@ -3,6 +3,8 @@ import { getScheduleWeek } from '@/server/actions/schedule';
 import { redirect } from 'next/navigation';
 import ScheduleView from '@/components/admin/ScheduleView';
 
+export const dynamic = 'force-dynamic';
+
 export default async function AdminSchedulePage({
   searchParams,
 }: {

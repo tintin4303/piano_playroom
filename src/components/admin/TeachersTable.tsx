@@ -9,7 +9,8 @@ import {
   deleteTeacher,
 } from '@/server/actions/studio-management';
 import { Plus, X } from 'lucide-react';
-import { getTeacherTheme } from '@/lib/teacher-colors';
+import TeacherColorPicker from '@/components/admin/TeacherColorPicker';
+import { getTeacherTheme, pickNextTeacherColor } from '@/lib/teacher-colors';
 
 export interface TeacherRecord {
   id: string;
@@ -17,6 +18,7 @@ export interface TeacherRecord {
   email: string;
   phone: string | null;
   lineId: string | null;
+  color: string | null;
   totalClasses: number;
 }
 
@@ -39,11 +41,15 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
   const [addEmail, setAddEmail] = useState('');
   const [addPhone, setAddPhone] = useState('');
   const [addLineId, setAddLineId] = useState('');
+  const [addColor, setAddColor] = useState(() =>
+    pickNextTeacherColor(initialTeachers.map((t) => t.color))
+  );
 
   // Form fields for Edit
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editLineId, setEditLineId] = useState('');
+  const [editColor, setEditColor] = useState('blue');
 
   const filtered = initialTeachers.filter((t) => {
     const query = search.toLowerCase();
@@ -78,6 +84,7 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
       email: addEmail,
       phone: addPhone,
       lineId: addLineId,
+      color: addColor,
     });
     setIsSubmitting(false);
 
@@ -87,6 +94,7 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
       setAddEmail('');
       setAddPhone('');
       setAddLineId('');
+      setAddColor(pickNextTeacherColor([...initialTeachers.map((t) => t.color), addColor]));
       router.refresh();
     } else {
       alert(res.message || 'Failed to add teacher');
@@ -104,6 +112,7 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
       fullName: editName,
       phone: editPhone,
       lineId: editLineId,
+      color: editColor,
     });
     setIsSubmitting(false);
 
@@ -136,6 +145,7 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
     setEditName(teacher.name);
     setEditPhone(teacher.phone || '');
     setEditLineId(teacher.lineId || '');
+    setEditColor(teacher.color || getTeacherTheme(teacher.name, teacher.color).key);
   }
 
   return (
@@ -167,7 +177,10 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
 
           <button
             type="button"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => {
+              setAddColor(pickNextTeacherColor(initialTeachers.map((t) => t.color)));
+              setIsAddModalOpen(true);
+            }}
             className="px-4 h-10 bg-brand-yellow hover:bg-brand-yellow-hover text-brand-yellow-text text-xs font-bold rounded-full shadow-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -189,7 +202,7 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
                 <th className="w-[12%] py-3.5 px-4 text-right font-normal">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-border/60">
+            <tbody className="divide-y divide-black/[0.06]">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-xs text-brand-text-subtle">
@@ -198,37 +211,47 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
                 </tr>
               ) : (
                 filtered.map((t) => {
-                  const theme = getTeacherTheme(t.name);
+                  const theme = getTeacherTheme(t.name, t.color);
                   return (
-                    <tr key={t.id} className="hover:bg-brand-canvas transition-colors">
-                      <td className="py-4 px-4 font-bold text-brand-text-primary truncate">
+                    <tr
+                      key={t.id}
+                      style={{ backgroundColor: theme.bgHex }}
+                      className="transition-all hover:brightness-[0.97]"
+                    >
+                      <td
+                        className="py-4 px-4 font-bold text-[#182848] truncate"
+                        style={{ boxShadow: `inset 4px 0 0 ${theme.borderHex}` }}
+                      >
                         <span className="inline-flex items-center gap-2">
-                          <span className={`w-2.5 h-2.5 rounded-full ${theme.dot}`} />
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: theme.dotHex }}
+                          />
                           <span>{t.name}</span>
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-brand-text-primary truncate">
+                      <td className="py-4 px-4 text-[#182848] truncate">
                         {t.email}
                       </td>
-                      <td className="py-4 px-4 text-brand-text-muted truncate">
+                      <td className="py-4 px-4 text-[#334155] truncate">
                         <div>{t.phone || '—'}</div>
-                        {t.lineId && <div className="text-[11px] text-brand-text-subtle">LINE: {t.lineId}</div>}
+                        {t.lineId && <div className="text-[11px] text-[#475569]">LINE: {t.lineId}</div>}
                       </td>
-                      <td className="py-4 px-4 font-semibold text-brand-text-primary">
+                      <td className="py-4 px-4 font-semibold text-[#182848]">
                         {t.totalClasses} classes
                       </td>
                       <td className="py-4 px-4 text-right">
                         <button
                           type="button"
                           onClick={() => openEditModal(t)}
-                          className="text-brand-text-muted hover:text-brand-primary font-medium text-xs cursor-pointer mr-3"
+                          className="text-[#1E293B] hover:text-brand-primary font-semibold text-xs cursor-pointer mr-3"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(t.id, t.name)}
-                          className="text-brand-text-subtle hover:text-brand-red font-medium text-xs cursor-pointer"
+                          className="text-brand-red/85 hover:text-brand-red font-semibold text-xs cursor-pointer"
                         >
                           Delete
                         </button>
@@ -307,6 +330,13 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
                 </div>
               </div>
 
+              <TeacherColorPicker
+                value={addColor}
+                onChange={setAddColor}
+                teacherName={addName || 'New Teacher'}
+                label="Teacher Color"
+              />
+
               <div className="flex justify-end gap-3 pt-3 border-t border-brand-border">
                 <button
                   type="button"
@@ -380,6 +410,13 @@ export default function TeachersTable({ initialTeachers }: TeachersTableProps) {
                   />
                 </div>
               </div>
+
+              <TeacherColorPicker
+                value={editColor}
+                onChange={setEditColor}
+                teacherName={editName || editingTeacher.name}
+                label="Teacher Color"
+              />
 
               <div className="flex items-center justify-between pt-3 border-t border-brand-border">
                 <button

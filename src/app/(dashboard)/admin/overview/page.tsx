@@ -2,6 +2,7 @@ import { getCurrentUser } from '@/server/actions/auth';
 import { prisma } from '@/lib/prisma';
 import { redirect } from 'next/navigation';
 import { formatTHB } from '@/lib/currency';
+import { getTeacherTheme } from '@/lib/teacher-colors';
 import Link from 'next/link';
 import { ArrowRight, Calendar, Users, GraduationCap, DollarSign } from 'lucide-react';
 
@@ -89,7 +90,7 @@ export default async function AdminOverviewPage() {
             </Link>
           </div>
 
-          <div className="divide-y divide-brand-border/60">
+          <div className="space-y-2">
             {nextLessons.length === 0 ? (
               <div className="py-8 text-center text-xs text-brand-text-subtle">
                 No classes scheduled for today.
@@ -99,15 +100,30 @@ export default async function AdminOverviewPage() {
                 const start = new Date(lesson.startTime);
                 const end = new Date(lesson.endTime);
                 const timeStr = `${String(start.getUTCHours()).padStart(2, '0')}:${String(start.getUTCMinutes()).padStart(2, '0')} - ${String(end.getUTCHours()).padStart(2, '0')}:${String(end.getUTCMinutes()).padStart(2, '0')}`;
+                const teacherName = lesson.teacher.user.fullName || 'Teacher';
+                const theme = getTeacherTheme(teacherName, lesson.teacher.color);
                 return (
-                  <div key={lesson.id} className="py-3 flex items-center justify-between text-xs">
+                  <div
+                    key={lesson.id}
+                    style={{
+                      backgroundColor: theme.bgHex,
+                      borderLeft: `4px solid ${theme.borderHex}`,
+                    }}
+                    className="rounded-xl px-3.5 py-3 flex items-center justify-between text-xs"
+                  >
                     <div>
-                      <div className="font-bold text-brand-text-primary">{lesson.student.nickname || lesson.student.fullName}</div>
-                      <div className="text-brand-text-muted text-[11px]">Teacher: {lesson.teacher.user.fullName}</div>
+                      <div className="font-bold text-[#182848]">{lesson.student.nickname || lesson.student.fullName}</div>
+                      <div className="text-[#334155] text-[11px] flex items-center gap-1.5 mt-0.5">
+                        <span
+                          className="w-2 h-2 rounded-full inline-block shrink-0"
+                          style={{ backgroundColor: theme.dotHex }}
+                        />
+                        <span>Teacher: {teacherName}</span>
+                      </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold text-brand-text-primary">{timeStr}</div>
-                      <span className="text-[11px] text-brand-text-muted">{lesson.status}</span>
+                      <div className="font-bold text-[#182848]">{timeStr}</div>
+                      <span className="text-[11px] text-[#334155] font-medium">{lesson.status}</span>
                     </div>
                   </div>
                 );

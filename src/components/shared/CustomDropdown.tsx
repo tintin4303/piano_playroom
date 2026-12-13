@@ -6,6 +6,7 @@ import { ChevronDown, Check } from 'lucide-react';
 export interface DropdownOption {
   value: string;
   label: string;
+  dotColor?: string;
 }
 
 interface CustomDropdownProps {
@@ -59,8 +60,16 @@ export default function CustomDropdown({
           isOpen ? 'border-brand-primary ring-2 ring-brand-primary/10' : ''
         }`}
       >
-        <span className="truncate">
-          {selectedOption ? selectedOption.label : placeholder}
+        <span className="truncate flex items-center gap-2">
+          {selectedOption?.dotColor && (
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: selectedOption.dotColor }}
+            />
+          )}
+          <span className="truncate">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
         </span>
         <ChevronDown
           className={`w-4 h-4 text-brand-text-muted transition-transform shrink-0 stroke-[2] ${
@@ -91,7 +100,15 @@ export default function CustomDropdown({
                       : 'text-brand-text-primary hover:bg-brand-canvas'
                   }`}
                 >
-                  <span className="truncate">{option.label}</span>
+                  <span className="truncate flex items-center gap-2">
+                    {option.dotColor && (
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: option.dotColor }}
+                      />
+                    )}
+                    <span className="truncate">{option.label}</span>
+                  </span>
                   {isSelected && <Check className="w-3.5 h-3.5 text-brand-yellow-text shrink-0 ml-2" />}
                 </button>
               );

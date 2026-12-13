@@ -25,6 +25,7 @@ export default async function AdminTeachersPage() {
     email: t.user.email,
     phone: t.user.phone,
     lineId: t.user.lineId,
+    color: t.color,
     totalClasses: t._count.sessions,
   }));
 

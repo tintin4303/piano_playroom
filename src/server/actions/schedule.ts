@@ -2,8 +2,9 @@
 
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/server/actions/auth';
-import { revalidatePath, unstable_cache } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { SessionStatus } from '@prisma/client';
+import { isValidTeacherColor } from '@/lib/teacher-colors';
 
 export interface ScheduleSessionDTO {
   id: string;
@@ -11,6 +12,7 @@ export interface ScheduleSessionDTO {
   studentName: string;
   teacherName: string;
   teacherId: string;
+  teacherColor: string | null;
   studentId: string;
   type: string; // "1 hr" or "30 min"
   durationMinutes: number;
@@ -36,6 +38,7 @@ export interface DayScheduleSummary {
 export interface TeacherFilterOption {
   id: string;
   name: string;
+  color: string | null;
 }
 
 export interface StudentOption {
@@ -45,10 +48,9 @@ export interface StudentOption {
 }
 
 /**
- * Cached weekly data query using Next.js Data Cache
+ * Fetch weekly schedule data directly so teacher colors and sessions are always fresh
  */
-const fetchCachedWeekSchedule = unstable_cache(
-  async (selectedDateStr: string) => {
+async function fetchWeekSchedule(selectedDateStr: string) {
     // Parse target date (e.g. "2026-11-05")
     const [year, month, day] = selectedDateStr.split('-').map(Number);
     const targetDate = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
@@ -93,6 +95,7 @@ const fetchCachedWeekSchedule = unstable_cache(
           },
           teacher: {
             select: {
+              color: true,
               user: {
                 select: {
                   fullName: true,
@@ -108,6 +111,7 @@ const fetchCachedWeekSchedule = unstable_cache(
       prisma.teacher.findMany({
         select: {
           id: true,
+          color: true,
           user: {
             select: {
               fullName: true,
@@ -170,6 +174,7 @@ const fetchCachedWeekSchedule = unstable_cache(
             studentName: s.student.nickname || s.student.fullName,
             teacherName,
             teacherId: s.teacherId,
+            teacherColor: s.teacher.color,
             studentId: s.studentId,
             type: durationMin >= 55 ? '1 hr' : '30 min',
             durationMinutes: durationMin,
@@ -197,6 +202,7 @@ const fetchCachedWeekSchedule = unstable_cache(
     const teacherOptions: TeacherFilterOption[] = teachers.map((t) => ({
       id: t.id,
       name: t.user.fullName || 'Teacher',
+      color: t.color,
     }));
 
     const studentOptions: StudentOption[] = students.map((s) => ({
@@ -220,10 +226,7 @@ const fetchCachedWeekSchedule = unstable_cache(
       teacherOptions,
       studentOptions,
     };
-  },
-  ['admin-schedule-week-cache'],
-  { tags: ['schedule'], revalidate: 60 }
-);
+}
 
 /**
  * Fetch schedule data for a specific week around a given date
@@ -231,7 +234,7 @@ const fetchCachedWeekSchedule = unstable_cache(
 export async function getScheduleWeek(selectedDateStr?: string) {
   const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
   const dateStr = selectedDateStr || todayStr;
-  return await fetchCachedWeekSchedule(dateStr);
+  return await fetchWeekSchedule(dateStr);
 }
 
 /**
@@ -240,6 +243,7 @@ export async function getScheduleWeek(selectedDateStr?: string) {
 export async function scheduleLessonSession(data: {
   studentId: string;
   teacherId: string;
+  teacherColor?: string | null;
   dateStr: string; // "YYYY-MM-DD"
   startTimeStr: string; // "13:00"
   endTimeStr?: string; // "14:00"
@@ -254,6 +258,13 @@ export async function scheduleLessonSession(data: {
   }
 
   try {
+    if (isValidTeacherColor(data.teacherColor)) {
+      await prisma.teacher.update({
+        where: { id: data.teacherId },
+        data: { color: data.teacherColor.trim() },
+      });
+    }
+
     const [startH, startM] = data.startTimeStr.split(':').map(Number);
     let durationMin = data.durationMinutes || 60;
 
@@ -311,8 +322,10 @@ export async function scheduleLessonSession(data: {
         currentOccurrenceDate.setUTCDate(currentOccurrenceDate.getUTCDate() + 7);
       }
 
+      updateTag('schedule');
       revalidatePath('/admin', 'layout');
       revalidatePath('/admin/schedule');
+      revalidatePath('/admin/teachers');
       return { success: true };
     }
 
@@ -329,8 +342,10 @@ export async function scheduleLessonSession(data: {
       },
     });
 
+    updateTag('schedule');
     revalidatePath('/admin', 'layout');
     revalidatePath('/admin/schedule');
+    revalidatePath('/admin/teachers');
     return { success: true, sessionId: session.id };
   } catch (err: any) {
     console.error('Error scheduling session:', err);
@@ -353,6 +368,7 @@ export async function updateSessionStatus(sessionId: string, newStatus: SessionS
       data: { status: newStatus },
     });
 
+    updateTag('schedule');
     revalidatePath('/admin', 'layout');
     revalidatePath('/admin/schedule');
     return { success: true };
@@ -375,6 +391,7 @@ export async function deleteSession(sessionId: string) {
       where: { id: sessionId },
     });
 
+    updateTag('schedule');
     revalidatePath('/admin', 'layout');
     revalidatePath('/admin/schedule');
     return { success: true };
